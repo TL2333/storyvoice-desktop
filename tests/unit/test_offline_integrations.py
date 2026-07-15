@@ -350,6 +350,9 @@ def test_tauri_release_metadata_csp_and_windows_ci_are_storyvoice_only() -> None
     assert tauri["productName"] == "StoryVoice Desktop"
     assert tauri["identifier"] == "app.storyvoice.desktop"
     assert tauri["bundle"]["externalBin"] == ["binaries/storyvoice-backend"]
+    assert "icons/icon.ico" in tauri["bundle"]["icon"]
+    icon = root / "desktop" / "src-tauri" / "icons" / "icon.ico"
+    assert icon.read_bytes()[:4] == b"\x00\x00\x01\x00"
     csp = tauri["app"]["security"]["csp"]
     assert "connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:8765" in csp
     assert "https:" not in csp
