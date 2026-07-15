@@ -1,0 +1,24 @@
+models:
+  cosyvoice2:
+    provider: cosyvoice2
+    model_name: CosyVoice2-0.5B
+    model_version: local
+    python: ${NVS_COSYVOICE_PYTHON}
+    repository: ${NVS_COSYVOICE_REPO}
+    model_path: ${NVS_COSYVOICE_MODEL}
+    device: cuda:0
+    keep_loaded: false
+    gpu_worker_concurrency: 1
+    required_files:
+      - cosyvoice2.yaml
+      - llm.pt
+      - flow.pt
+      - hift.pt
+      - speech_tokenizer_v2.onnx
+      - campplus.onnx
+  mock:
+    provider: mock
+    model_name: deterministic-sine
+    model_version: "1.0"
+    device: cpu
+

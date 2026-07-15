@@ -1,0 +1,33 @@
+providers:
+  epub:
+    active: builtin_epub
+    builtin_epub:
+      class: backend.providers.epub.builtin.BuiltinEpubProvider
+      max_uncompressed_mb: 500
+      max_files: 10000
+  llm:
+    active: mock_rule_based
+    mock_rule_based:
+      class: backend.providers.llm.mock.MockLLMProvider
+  tts:
+    active: ${NVS_TTS_PROVIDER:-mock}
+    mock:
+      class: backend.providers.tts.mock.MockTTSProvider
+      label: "Mock sine-wave TTS (testing only)"
+    cosyvoice2:
+      class: backend.providers.tts.cosyvoice2.CosyVoice2Provider
+      transport: subprocess
+      requires_authorized_reference: true
+  alignment:
+    active: duration_timeline
+  audio:
+    active: ffmpeg
+  package:
+    active: nvaudio_v1
+  transcription:
+    active: unavailable
+  speaker_diarization:
+    active: unavailable
+  voice_training:
+    active: unavailable
+
