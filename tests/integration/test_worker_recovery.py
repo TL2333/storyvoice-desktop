@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+import threading
+from unittest.mock import Mock
 
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -50,6 +52,7 @@ def test_failed_job_can_retry_without_recreating_job(db: Session, monkeypatch) -
     db.add(job)
     db.commit()
     worker = PersistentJobWorker()
+    worker._cancelled_generation_jobs.add(job.id)
     retried = worker.retry(job.id)
     assert retried is not None and retried.id == job.id
     with factory() as check:
@@ -57,4 +60,29 @@ def test_failed_job_can_retry_without_recreating_job(db: Session, monkeypatch) -
         assert updated is not None
         assert updated.status == JobState.QUEUED.value
         assert updated.retry_count == 1
+    assert job.id not in worker._cancelled_generation_jobs
 
+
+def test_active_generation_is_interrupted_without_waiting_for_operation() -> None:
+    worker = PersistentJobWorker()
+    service = Mock()
+    started = threading.Event()
+    release = threading.Event()
+
+    def operation() -> dict[str, object]:
+        started.set()
+        release.wait(timeout=3)
+        return {}
+
+    thread = threading.Thread(
+        target=lambda: worker._execute_generation("job-id", service, operation)
+    )
+    thread.start()
+    assert started.wait(timeout=1)
+
+    worker._interrupt_generation("job-id")
+
+    service.cancel.assert_called_once_with()
+    release.set()
+    thread.join(timeout=1)
+    assert not thread.is_alive()

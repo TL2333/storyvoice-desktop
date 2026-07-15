@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://storyvoice.local/protocol/nvaudio-manifest-1.0.schema.json",
+  "title": "StoryVoice nvaudio manifest 1.0",
+  "type": "object",
+  "required": [
+    "format", "format_version", "book_id", "book_title", "source_epub_sha256",
+    "content_fingerprint", "content_fingerprint_algorithm", "audio_codec", "audio_sample_rate",
+    "audio_channels", "characters", "characters_sha256", "segment_count", "chapters"
+  ],
+  "properties": {
+    "format": { "const": "novel-voice-package" },
+    "format_version": { "type": "string", "pattern": "^1\\.[0-9]+$" },
+    "book_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "book_title": { "type": "string", "minLength": 1, "maxLength": 500 },
+    "source_epub_sha256": { "$ref": "#/$defs/sha256" },
+    "content_fingerprint": { "$ref": "#/$defs/sha256" },
+    "content_fingerprint_algorithm": { "const": "storyvoice-spine-segments-sha256-v1" },
+    "audio_codec": { "enum": ["aac", "opus", "pcm_s16le"] },
+    "audio_sample_rate": { "type": "integer", "minimum": 8000, "maximum": 192000 },
+    "audio_channels": { "type": "integer", "minimum": 1, "maximum": 8 },
+    "characters": { "const": "characters.json" },
+    "characters_sha256": { "$ref": "#/$defs/sha256" },
+    "segment_count": { "type": "integer", "minimum": 1 },
+    "media_overlays_version": { "type": ["string", "null"] },
+    "chapters": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["chapter_id", "sequence", "title", "href", "audio", "timeline", "duration_ms", "segment_count"],
+        "properties": {
+          "chapter_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "sequence": { "type": "integer", "minimum": 1 },
+          "title": { "type": "string", "minLength": 1, "maxLength": 500 },
+          "href": { "$ref": "#/$defs/path" },
+          "audio": { "$ref": "#/$defs/path" },
+          "timeline": { "$ref": "#/$defs/path" },
+          "duration_ms": { "type": "integer", "minimum": 1 },
+          "segment_count": { "type": "integer", "minimum": 1 },
+          "audio_sha256": { "$ref": "#/$defs/sha256" },
+          "timeline_sha256": { "$ref": "#/$defs/sha256" },
+          "media_overlay": { "type": ["string", "null"] }
+        },
+        "additionalProperties": true
+      }
+    }
+  },
+  "$defs": {
+    "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?![A-Za-z]:)(?!.*\\\\)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)(?!.*[\\u0000-\\u001F])[^/]+(?:/[^/]+)*$"
+    }
+  },
+  "additionalProperties": true
+}

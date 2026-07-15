@@ -1,0 +1,76 @@
+{
+  "archive_members": [
+    "manifest.json",
+    "book.epub",
+    "book.nvaudio"
+  ],
+  "audio_count": 1,
+  "book_title": "星窗测试故事",
+  "chapter_count": 1,
+  "content_fingerprint": "ee97d9caf07e4416a6eafb85da3e496869cbfef0c5d73633611bf57665107dfd",
+  "file_size": 41970,
+  "fixture": "invalid-version",
+  "format_version": "2.0",
+  "nvaudio_members": [
+    "manifest.json",
+    "characters.json",
+    "audio/ch001.wav",
+    "sync/ch001.json"
+  ],
+  "nvaudio_sha256": "4eea40053da4f18139aab4c73e4875c153dbd3cbd0259e17bc070903570336b5",
+  "package_sha256": "2250ccaac1ac9089cbd18584ad09c72e56baccc53c42327e83a6545361df8a23",
+  "required_error_codes": [
+    "UNSUPPORTED_VERSION"
+  ],
+  "segment_count": 3,
+  "source_epub_sha256": "0cf8e5e87dca12343b1b8a91e4e18616aa85896f0b36fdf05ffc5e88fc26c989",
+  "timeline_expectations": [
+    {
+      "audio": "audio/ch001.wav",
+      "chapter_id": "ch001",
+      "duration_ms": 1200,
+      "path": "sync/ch001.json",
+      "segments": [
+        {
+          "emotion": "neutral",
+          "end_ms": 400,
+          "paragraph_index": 1,
+          "segment_id": "ch001-p0001-s0001",
+          "segment_type": "narration",
+          "sentence_index": 1,
+          "source_href": "Text/chapter1.xhtml",
+          "speaker_id": "narrator",
+          "start_ms": 0,
+          "text": "第一章 星光"
+        },
+        {
+          "emotion": "neutral",
+          "end_ms": 800,
+          "paragraph_index": 2,
+          "segment_id": "ch001-p0002-s0001",
+          "segment_type": "narration",
+          "sentence_index": 1,
+          "source_href": "Text/chapter1.xhtml",
+          "speaker_id": "narrator",
+          "start_ms": 400,
+          "text": "星光落在窗前。"
+        },
+        {
+          "emotion": "neutral",
+          "end_ms": 1200,
+          "paragraph_index": 2,
+          "segment_id": "ch001-p0002-s0002",
+          "segment_type": "narration",
+          "sentence_index": 2,
+          "source_href": "Text/chapter1.xhtml",
+          "speaker_id": "narrator",
+          "start_ms": 800,
+          "text": "晚风轻轻吹过。"
+        }
+      ],
+      "sha256": "4464c15d28d8dcbff76d4902b39f7b88cc4da2e895ec88ecb5df85caf9e631af"
+    }
+  ],
+  "total_duration_ms": 1200,
+  "valid": false
+}

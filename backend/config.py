@@ -12,10 +12,16 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 SOURCE_ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
 PROJECT_ROOT = (
     Path(os.environ.get("LOCALAPPDATA", Path.home() / ".local" / "share"))
-    / "NovelVoiceStudio"
+    / "StoryVoice"
     if getattr(sys, "frozen", False)
     else SOURCE_ROOT
 )
+
+
+def bundled_tool(name: str) -> str:
+    suffix = ".exe" if os.name == "nt" else ""
+    bundled = SOURCE_ROOT / f"{name}{suffix}"
+    return str(bundled) if getattr(sys, "frozen", False) and bundled.is_file() else name
 
 
 class Settings(BaseSettings):
@@ -23,28 +29,40 @@ class Settings(BaseSettings):
         env_file=PROJECT_ROOT / ".env", env_prefix="NVS_", extra="ignore"
     )
 
-    app_name: str = "Novel Voice Studio"
+    app_name: str = "StoryVoice Desktop"
     environment: str = "development"
     host: str = "127.0.0.1"
     port: int = 8765
-    database_url: str = f"sqlite:///{PROJECT_ROOT / 'novel_voice_studio.db'}"
+    database_url: str = f"sqlite:///{PROJECT_ROOT / 'storyvoice.db'}"
     workspace_root: Path = PROJECT_ROOT / "workspace"
     voicebank_root: Path = PROJECT_ROOT / "voicebank"
-    ffmpeg_path: str = "ffmpeg"
-    ffprobe_path: str = "ffprobe"
+    ffmpeg_path: str = bundled_tool("ffmpeg")
+    ffprobe_path: str = bundled_tool("ffprobe")
     epubcheck_path: str | None = None
-    tts_provider: str = "mock"
-    cosyvoice_python: Path = Path(
-        "/home/litianze2001/ai-video-models/envs/cosyvoice/bin/python"
+    # Mock is a test provider and must be selected explicitly via configuration/profile.
+    tts_provider: str = "cosyvoice2"
+    cosyvoice_python: Path = (
+        PROJECT_ROOT
+        / "runtime"
+        / "cosyvoice"
+        / ("python.exe" if os.name == "nt" else "bin/python")
     )
-    cosyvoice_repo: Path = Path("/home/litianze2001/ai-video-models/repos/CosyVoice")
-    cosyvoice_model: Path = Path(
-        "/home/litianze2001/ai-video-models/models/cosyvoice2/CosyVoice2-0.5B"
-    )
+    cosyvoice_repo: Path = PROJECT_ROOT / "runtime" / "CosyVoice"
+    cosyvoice_model: Path = PROJECT_ROOT / "models" / "CosyVoice2-0.5B"
     low_confidence_threshold: float = 0.70
     max_upload_mb: int = 500
     gpu_worker_concurrency: int = 1
-    cors_origins: list[str] | str = ["http://localhost:1420", "http://127.0.0.1:1420"]
+    cors_origins: list[str] | str = [
+        "http://127.0.0.1:1420",
+        "http://tauri.localhost",
+    ]
+
+    @field_validator("host")
+    @classmethod
+    def loopback_only(cls, value: str) -> str:
+        if value != "127.0.0.1":
+            raise ValueError("本地 sidecar 只能绑定 127.0.0.1")
+        return value
 
     @field_validator("workspace_root", "voicebank_root", mode="after")
     @classmethod

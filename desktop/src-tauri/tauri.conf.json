@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Novel Voice Studio",
+  "productName": "StoryVoice Desktop",
   "version": "0.1.0",
-  "identifier": "studio.novelvoice.desktop",
+  "identifier": "app.storyvoice.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://127.0.0.1:1420",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Novel Voice Studio · AI 小说配音工作室",
+        "title": "StoryVoice Desktop · 离线 AI 小说配音工作室",
         "width": 1480,
         "height": 900,
         "minWidth": 1100,
@@ -20,13 +20,20 @@
         "resizable": true
       }
     ],
-    "security": { "csp": null }
+    "security": {
+      "csp": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:8765"
+    }
   },
   "bundle": {
     "active": true,
     "targets": ["nsis"],
-    "externalBin": ["binaries/novel-voice-backend"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
+    "externalBin": ["binaries/storyvoice-backend"],
     "windows": { "nsis": { "installMode": "perMachine" } }
   }
 }
-

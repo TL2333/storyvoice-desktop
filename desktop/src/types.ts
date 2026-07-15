@@ -42,6 +42,22 @@ export type VoiceProfile = {
   tts_provider: string;
   source_type: string;
   authorization_confirmed: boolean;
+  samples: VoiceSample[];
+};
+
+export type VoiceSample = {
+  id: string;
+  source_filename: string;
+  source_sha256: string;
+  processed_path: string;
+  reference_transcript: string;
+  language: string;
+  emotion: string;
+  duration_ms: number | null;
+  sample_rate: number | null;
+  authorization_confirmed: boolean;
+  authorization_note: string | null;
+  qc_status: string;
 };
 
 export type Job = {
@@ -60,5 +76,21 @@ export type ProviderStatus = {
   version: string;
   device: string;
   detail: string;
+  status?: string;
 };
 
+export type ExportPreflight = {
+  book_id: string;
+  book_title: string;
+  chapter_count: number;
+  segment_count: number;
+  audio_count: number;
+  duration_ms: number;
+  estimated_size: number;
+  missing_audio_count: number;
+  qc_failed_count: number;
+  review_required_count: number;
+  allow_export: boolean;
+  errors: string[];
+  warnings: string[];
+};

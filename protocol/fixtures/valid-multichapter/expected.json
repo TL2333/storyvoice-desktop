@@ -1,0 +1,121 @@
+{
+  "archive_members": [
+    "manifest.json",
+    "book.epub",
+    "book.nvaudio"
+  ],
+  "audio_count": 2,
+  "book_title": "离线旅行测试故事",
+  "chapter_count": 2,
+  "content_fingerprint": "602cd38579de01ce104da265756178a12e10febfc85df4765a7af4a50661fc21",
+  "file_size": 87935,
+  "fixture": "valid-multichapter",
+  "format_version": "1.0",
+  "nvaudio_members": [
+    "manifest.json",
+    "characters.json",
+    "audio/ch001.wav",
+    "sync/ch001.json",
+    "audio/ch002.wav",
+    "sync/ch002.json"
+  ],
+  "nvaudio_sha256": "68e39c2dc9168302e859f80b4cf1a895117561afc728f74f21b05b6f356146e6",
+  "package_sha256": "060c8531633d601d3e114ee3d372ef980074123d1d04cfe7b15a7131b83ccc37",
+  "required_error_codes": [],
+  "segment_count": 6,
+  "source_epub_sha256": "199057d5f143c13d4fafd2295b95dbdb58fcd6673707bb29a104366b1c798230",
+  "timeline_expectations": [
+    {
+      "audio": "audio/ch001.wav",
+      "chapter_id": "ch001",
+      "duration_ms": 1200,
+      "path": "sync/ch001.json",
+      "segments": [
+        {
+          "emotion": "neutral",
+          "end_ms": 400,
+          "paragraph_index": 1,
+          "segment_id": "ch001-p0001-s0001",
+          "segment_type": "narration",
+          "sentence_index": 1,
+          "source_href": "Text/chapter1.xhtml",
+          "speaker_id": "narrator",
+          "start_ms": 0,
+          "text": "第一章 出发"
+        },
+        {
+          "emotion": "neutral",
+          "end_ms": 800,
+          "paragraph_index": 2,
+          "segment_id": "ch001-p0002-s0001",
+          "segment_type": "narration",
+          "sentence_index": 1,
+          "source_href": "Text/chapter1.xhtml",
+          "speaker_id": "narrator",
+          "start_ms": 400,
+          "text": "纸船离开小桥。"
+        },
+        {
+          "emotion": "neutral",
+          "end_ms": 1200,
+          "paragraph_index": 2,
+          "segment_id": "ch001-p0002-s0002",
+          "segment_type": "narration",
+          "sentence_index": 2,
+          "source_href": "Text/chapter1.xhtml",
+          "speaker_id": "narrator",
+          "start_ms": 800,
+          "text": "水面泛起微光。"
+        }
+      ],
+      "sha256": "7abdea5c07eb6fbdb60d88fbbb38446a8be2f844525f47775ef5a15febf4cd0e"
+    },
+    {
+      "audio": "audio/ch002.wav",
+      "chapter_id": "ch002",
+      "duration_ms": 1400,
+      "path": "sync/ch002.json",
+      "segments": [
+        {
+          "emotion": "neutral",
+          "end_ms": 467,
+          "paragraph_index": 1,
+          "segment_id": "ch002-p0001-s0001",
+          "segment_type": "narration",
+          "sentence_index": 1,
+          "source_href": "Text/chapter2.xhtml",
+          "speaker_id": "narrator",
+          "start_ms": 0,
+          "text": "第二章 回家"
+        },
+        {
+          "emotion": "neutral",
+          "end_ms": 933,
+          "paragraph_index": 2,
+          "segment_id": "ch002-p0002-s0001",
+          "segment_type": "narration",
+          "sentence_index": 1,
+          "source_href": "Text/chapter2.xhtml",
+          "speaker_id": "narrator",
+          "start_ms": 467,
+          "text": "清晨的钟声响起。"
+        },
+        {
+          "emotion": "neutral",
+          "end_ms": 1400,
+          "paragraph_index": 2,
+          "segment_id": "ch002-p0002-s0002",
+          "segment_type": "narration",
+          "sentence_index": 2,
+          "source_href": "Text/chapter2.xhtml",
+          "speaker_id": "narrator",
+          "start_ms": 933,
+          "text": "纸船回到了岸边。"
+        }
+      ],
+      "sha256": "7bd8de9d72ce8e28a56e743de59ef005e39c71da1468ad9a280ccc8ae55a068e"
+    }
+  ],
+  "total_duration_ms": 2600,
+  "valid": true
+}

@@ -193,6 +193,15 @@ class VoiceSample(Base):
     transcript: Mapped[str] = mapped_column(Text)
     emotion: Mapped[str] = mapped_column(String(80), default="neutral")
     duration_ms: Mapped[int | None] = mapped_column(Integer)
+    source_filename: Mapped[str] = mapped_column(String(500), default="")
+    source_sha256: Mapped[str] = mapped_column(String(64), default="")
+    processed_path: Mapped[str] = mapped_column(Text, default="")
+    reference_transcript: Mapped[str] = mapped_column(Text, default="")
+    language: Mapped[str] = mapped_column(String(30), default="zh-CN")
+    sample_rate: Mapped[int | None] = mapped_column(Integer)
+    authorization_confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
+    authorization_note: Mapped[str | None] = mapped_column(Text)
+    qc_status: Mapped[str] = mapped_column(String(30), default="PENDING")
     profile: Mapped[VoiceProfile] = relationship(back_populates="samples")
 
 

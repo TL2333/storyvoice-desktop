@@ -4,7 +4,7 @@ import threading
 import time
 import logging
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Callable
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import selectinload
@@ -23,7 +23,7 @@ from backend.services.generation_service import GenerationService
 from backend.services.package_service import PackageService
 
 
-logger = logging.getLogger("novel_voice_studio.worker")
+logger = logging.getLogger("storyvoice.worker")
 
 
 def utcnow() -> datetime:
@@ -42,6 +42,9 @@ class PersistentJobWorker:
         self._stop = threading.Event()
         self._wake = threading.Event()
         self._thread: threading.Thread | None = None
+        self._active_lock = threading.Lock()
+        self._active_generation: tuple[str, GenerationService] | None = None
+        self._cancelled_generation_jobs: set[str] = set()
 
     def start(self) -> None:
         if self._thread and self._thread.is_alive():
@@ -53,14 +56,17 @@ class PersistentJobWorker:
                 .values(status=JobState.QUEUED.value, error_message="应用重启后自动恢复")
             )
         self._stop.clear()
-        self._thread = threading.Thread(target=self._run, name="nvs-gpu-worker", daemon=True)
+        self._thread = threading.Thread(
+            target=self._run, name="storyvoice-gpu-worker", daemon=True
+        )
         self._thread.start()
 
     def stop(self) -> None:
         self._stop.set()
         self._wake.set()
+        self._interrupt_generation()
         if self._thread:
-            self._thread.join(timeout=5)
+            self._thread.join(timeout=15)
 
     def enqueue(
         self,
@@ -102,6 +108,7 @@ class PersistentJobWorker:
         return result
 
     def cancel(self, job_id: str) -> GenerationJob | None:
+        should_interrupt = False
         with session_scope() as db:
             job = db.get(GenerationJob, job_id)
             if not job:
@@ -115,7 +122,39 @@ class PersistentJobWorker:
                 job.cancel_requested = True
                 job.pause_requested = False
                 job.status = JobState.RUNNING.value
-            return job
+                should_interrupt = job.job_type in {"generate_segment", "generate_book"}
+            result = job
+        if should_interrupt:
+            self._interrupt_generation(job_id)
+        return result
+
+    def _interrupt_generation(self, job_id: str | None = None) -> None:
+        with self._active_lock:
+            if job_id is not None:
+                self._cancelled_generation_jobs.add(job_id)
+            active = self._active_generation
+            service = active[1] if active and (job_id is None or active[0] == job_id) else None
+        if service is not None:
+            service.cancel()
+
+    def _execute_generation(
+        self,
+        job_id: str,
+        service: GenerationService,
+        operation: Callable[[], Any],
+    ) -> Any:
+        with self._active_lock:
+            self._active_generation = (job_id, service)
+            interrupt = self._stop.is_set() or job_id in self._cancelled_generation_jobs
+        if interrupt:
+            service.cancel()
+        try:
+            return operation()
+        finally:
+            with self._active_lock:
+                if self._active_generation == (job_id, service):
+                    self._active_generation = None
+                self._cancelled_generation_jobs.discard(job_id)
 
     def retry(self, job_id: str) -> GenerationJob | None:
         with session_scope() as db:
@@ -133,6 +172,8 @@ class PersistentJobWorker:
             job.pause_requested = False
             job.finished_at = None
             result = job
+        with self._active_lock:
+            self._cancelled_generation_jobs.discard(job_id)
         self._wake.set()
         return result
 
@@ -172,8 +213,9 @@ class PersistentJobWorker:
                 step.model_name = "rule-based"
                 step.model_version = "1.0"
             elif job.job_type == "export_book":
-                step.provider = "nvaudio_v1"
-                step.model_name = "novel-voice-package"
+                is_aibook = job.payload_json.get("package_type", "aibook") == "aibook"
+                step.provider = "aibook_v1" if is_aibook else "nvaudio_v1"
+                step.model_name = "ai-book-package" if is_aibook else "novel-voice-package"
                 step.model_version = "1.0"
             elif job.payload_json.get("voice_profile_id"):
                 profile = db.get(VoiceProfile, job.payload_json["voice_profile_id"])
@@ -194,6 +236,8 @@ class PersistentJobWorker:
                 db.refresh(job)
                 if job.cancel_requested:
                     raise JobControl("任务已取消")
+                if self._stop.is_set():
+                    raise ProviderError("应用正在停止，任务将在下次启动时恢复", code="GENERATION_CANCELLED")
                 job.status = JobState.COMPLETED.value
                 job.progress = 1.0
                 job.result_json = result
@@ -214,13 +258,29 @@ class PersistentJobWorker:
                 step.status = JobState.CANCELLED.value
                 step.error_message = str(exc)
             except (ProviderError, ValueError, OSError) as exc:
-                job.status = JobState.FAILED.value
-                job.error_message = str(exc)
-                step.status = JobState.FAILED.value
-                step.error_message = str(exc)
-                if isinstance(exc, ProviderError):
-                    step.output_json = {"error_code": exc.code, "retryable": exc.retryable}
-                logger.warning("Job %s failed: %s", job.id, exc)
+                db.refresh(job)
+                if job.cancel_requested:
+                    job.status = JobState.CANCELLED.value
+                    job.error_message = "任务已取消"
+                    step.status = JobState.CANCELLED.value
+                    step.error_message = str(exc)
+                elif self._stop.is_set():
+                    job.status = JobState.QUEUED.value
+                    job.started_at = None
+                    job.error_message = "应用停止后将在下次启动时恢复"
+                    step.status = JobState.CANCELLED.value
+                    step.error_message = str(exc)
+                else:
+                    job.status = JobState.FAILED.value
+                    job.error_message = str(exc)
+                    step.status = JobState.FAILED.value
+                    step.error_message = str(exc)
+                    if isinstance(exc, ProviderError):
+                        step.output_json = {
+                            "error_code": exc.code,
+                            "retryable": exc.retryable,
+                        }
+                    logger.warning("Job %s failed: %s", job.id, exc)
             except Exception as exc:
                 job.status = JobState.FAILED.value
                 job.error_message = f"{type(exc).__name__}: {exc}"
@@ -229,9 +289,11 @@ class PersistentJobWorker:
                 logger.exception("Job %s crashed", job.id)
             finally:
                 finished = utcnow()
-                job.finished_at = finished
+                job.finished_at = None if job.status == JobState.QUEUED.value else finished
                 step.finished_at = finished
                 step.duration_ms = round((time.monotonic() - started) * 1000)
+                with self._active_lock:
+                    self._cancelled_generation_jobs.discard(job.id)
                 db.commit()
                 logger.info("Job %s finished with %s", job.id, job.status)
             return True
@@ -246,7 +308,10 @@ class PersistentJobWorker:
             time.sleep(0.2)
             db.refresh(job)
         if self._stop.is_set():
-            raise JobControl("应用正在停止，任务将在下次启动时恢复")
+            raise ProviderError(
+                "应用正在停止，任务将在下次启动时恢复",
+                code="GENERATION_CANCELLED",
+            )
         job.status = JobState.RUNNING.value
         job.progress = max(job.progress, min(progress, 0.99))
         db.commit()
@@ -267,8 +332,13 @@ class PersistentJobWorker:
             )
             if not segment or not profile:
                 raise ValueError("句子或 Voice Profile 不存在")
-            clip = GenerationService().generate_segment(
-                db, segment, profile, force=bool(payload.get("force"))
+            service = GenerationService()
+            clip = self._execute_generation(
+                job.id,
+                service,
+                lambda: service.generate_segment(
+                    db, segment, profile, force=bool(payload.get("force"))
+                ),
             )
             callback(0.99)
             return {
@@ -278,17 +348,26 @@ class PersistentJobWorker:
                 "gpu_peak_mb": clip.gpu_peak_mb,
             }
         if job.job_type == "generate_book":
-            return GenerationService().generate_book(
-                db,
-                str(job.book_id),
-                payload["voice_profile_id"],
-                force=bool(payload.get("force")),
-                progress=callback,
+            service = GenerationService()
+            return self._execute_generation(
+                job.id,
+                service,
+                lambda: service.generate_book(
+                    db,
+                    str(job.book_id),
+                    payload["voice_profile_id"],
+                    force=bool(payload.get("force")),
+                    progress=callback,
+                ),
             )
         if job.job_type == "export_book":
             callback(0.1)
             result = PackageService().export(
-                db, str(job.book_id), payload.get("package_type", "nvaudio")
+                db,
+                str(job.book_id),
+                payload.get("package_type", "aibook"),
+                output_path=payload.get("output_path"),
+                overwrite=bool(payload.get("overwrite", False)),
             )
             callback(0.99)
             return result

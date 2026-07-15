@@ -1,12 +1,24 @@
 from __future__ import annotations
 
-from pathlib import Path, PurePosixPath
 import re
+from pathlib import Path, PurePosixPath
 
 
 def ensure_safe_archive_member(member: str) -> PurePosixPath:
-    normalized = PurePosixPath(member.replace("\\", "/"))
-    if normalized.is_absolute() or ".." in normalized.parts or not member.strip():
+    candidate = member[:-1] if member.endswith("/") else member
+    raw_parts = candidate.split("/")
+    if (
+        "\\" in member
+        or not candidate
+        or not member.strip()
+        or member.startswith("/")
+        or re.match(r"^[A-Za-z]:", member)
+        or any(ord(character) < 32 for character in member)
+        or any(part in {"", ".", ".."} for part in raw_parts)
+    ):
+        raise ValueError(f"不安全的归档路径: {member}")
+    normalized = PurePosixPath(member)
+    if normalized.is_absolute():
         raise ValueError(f"不安全的归档路径: {member}")
     return normalized
 

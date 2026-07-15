@@ -1,0 +1,31 @@
+{
+  "audio_channels": 1,
+  "audio_codec": "pcm_s16le",
+  "audio_sample_rate": 16000,
+  "book_id": "fixture-minimal",
+  "book_title": "星窗测试故事",
+  "chapters": [
+    {
+      "audio": "audio/ch001.wav",
+      "audio_sha256": "f6210e82de20281fc77012e62ddceb34b791f49ed8c0b766b4bad03f4dfacabd",
+      "chapter_id": "ch001",
+      "duration_ms": 1200,
+      "href": "Text/chapter1.xhtml",
+      "media_overlay": null,
+      "segment_count": 3,
+      "sequence": 1,
+      "timeline": "sync/ch001.json",
+      "timeline_sha256": "4464c15d28d8dcbff76d4902b39f7b88cc4da2e895ec88ecb5df85caf9e631af",
+      "title": "第一章 星光"
+    }
+  ],
+  "characters": "characters.json",
+  "characters_sha256": "4845e5031c6175fdb5d950834fbaf15b2cb2a452ec8cd5f74a11de48b4471377",
+  "content_fingerprint": "ee97d9caf07e4416a6eafb85da3e496869cbfef0c5d73633611bf57665107dfd",
+  "content_fingerprint_algorithm": "storyvoice-spine-segments-sha256-v1",
+  "format": "novel-voice-package",
+  "format_version": "1.0",
+  "media_overlays_version": null,
+  "segment_count": 3,
+  "source_epub_sha256": "0cf8e5e87dca12343b1b8a91e4e18616aa85896f0b36fdf05ffc5e88fc26c989"
+}

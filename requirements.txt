@@ -10,4 +10,4 @@ beautifulsoup4==4.13.4
 lxml==5.4.0
 PyYAML==6.0.2
 httpx==0.28.1
-
+jsonschema==4.24.0
