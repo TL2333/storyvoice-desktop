@@ -1,0 +1,100 @@
+name: offline-pipeline-ci
+
+on:
+  push:
+    branches: [main, "codex/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python-and-protocol:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install Python and audio tooling
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+      - name: Run migrations on a fresh database
+        env:
+          NVS_DATABASE_URL: sqlite:///ci-migration.db
+        run: python -m alembic upgrade head
+      - name: Run tests and preserve backend coverage baseline
+        run: python -m pytest --cov=backend --cov-report=term-missing --cov-fail-under=64
+      - name: Validate committed Android fixture
+        run: python -m backend.cli.validate_aibook protocol/fixtures/valid-minimal/sample.aibook
+      - name: Reject invalid fixtures
+        run: |
+          for package in protocol/fixtures/invalid-*/sample.aibook; do
+            if python -m backend.cli.validate_aibook "$package"; then
+              echo "Invalid fixture was accepted: $package" >&2
+              exit 1
+            fi
+          done
+      - name: Reject user content and model weights outside fixtures
+        shell: bash
+        run: |
+          mapfile -t forbidden < <(
+            find . -path './.git' -prune -o -path './.venv' -prune -o \
+              -path './desktop/node_modules' -prune -o -path './protocol/fixtures' -prune -o \
+              -type f \( -iname '*.pt' -o -iname '*.pth' -o -iname '*.ckpt' \
+                -o -iname '*.onnx' -o -iname '*.safetensors' -o -iname '*.gguf' \
+                -o -iname '*.wav' -o -iname '*.wave' -o -iname '*.m4a' \
+                -o -iname '*.m4b' -o -iname '*.mp3' -o -iname '*.flac' \
+                -o -iname '*.aac' -o -iname '*.ogg' -o -iname '*.opus' \
+                -o -iname '*.wma' -o -iname '*.mp4' -o -iname '*.mkv' \
+                -o -iname '*.webm' -o -iname '*.epub' -o -iname '*.aibook' \
+                -o -iname '*.nvaudio' \) -print
+          )
+          if ((${#forbidden[@]})); then
+            printf 'Forbidden binary/user assets:\n%s\n' "${forbidden[@]}" >&2
+            exit 1
+          fi
+
+  desktop-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Install exact frontend dependencies
+        working-directory: desktop
+        run: npm ci
+      - name: Build React frontend
+        working-directory: desktop
+        run: npm run build
+
+  windows-tauri-check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build frontend assets for Tauri context
+        working-directory: desktop
+        run: |
+          npm ci
+          npm run build
+      - name: Create target-named sidecar placeholder
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force desktop/src-tauri/binaries | Out-Null
+          New-Item -ItemType File -Force desktop/src-tauri/binaries/storyvoice-backend-x86_64-pc-windows-msvc.exe | Out-Null
+      - name: Check Tauri v2 Rust shell
+        working-directory: desktop/src-tauri
+        run: cargo check

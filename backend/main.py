@@ -5,6 +5,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.middleware.base import RequestResponseEndpoint
+from starlette.responses import Response
 
 from backend.api.routes import router
 from backend.config import get_settings
@@ -26,7 +28,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(
-    title="Novel Voice Studio API",
+    title="StoryVoice Desktop Local API",
     version="0.1.0",
     description="Local API for authorized EPUB narration workflows.",
     lifespan=lifespan,
@@ -38,15 +40,45 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def reject_non_loopback_clients(
+    request: Request, call_next: RequestResponseEndpoint
+) -> Response:
+    """Keep the API local even if someone bypasses the supported sidecar launcher."""
+
+    if request.client is None or request.client.host != "127.0.0.1":
+        return JSONResponse(
+            status_code=403,
+            content={"detail": "StoryVoice Desktop API only accepts 127.0.0.1 clients"},
+        )
+    return await call_next(request)
+
+
 app.include_router(router)
 
 
 @app.exception_handler(ProviderError)
 async def provider_error(_: Request, exc: ProviderError) -> JSONResponse:
-    status = 503 if exc.code in {"PROVIDER_UNAVAILABLE", "MODEL_INCOMPLETE"} else 422
+    unavailable = {
+        "PROVIDER_UNAVAILABLE",
+        "SOURCE_MISSING",
+        "MODEL_MISSING",
+        "MODEL_INCOMPLETE",
+        "DEPENDENCY_MISSING",
+        "CUDA_UNAVAILABLE",
+        "INFERENCE_FAILED",
+    }
+    status = 503 if exc.code in unavailable else 422
     return JSONResponse(
         status_code=status,
-        content={"detail": str(exc), "code": exc.code, "retryable": exc.retryable},
+        content={
+            "detail": str(exc),
+            "code": exc.code,
+            "subtype": exc.subtype,
+            "retryable": exc.retryable,
+        },
     )
 
 

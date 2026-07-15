@@ -19,6 +19,7 @@ def generation_cache_key(
     pronunciation_version: int,
     model_name: str,
     model_version: str,
+    voice_sample_sha256: str | None = None,
 ) -> str:
     payload = {
         "normalized_text": normalize_text(text),
@@ -30,6 +31,10 @@ def generation_cache_key(
         "model_name": model_name,
         "model_version": model_version,
     }
+    # Mock generation has no reference sample. Keep its existing payload (and
+    # therefore its existing cache keys) byte-for-byte stable while making a
+    # real cloned voice part of the CosyVoice2 generation identity.
+    if voice_sample_sha256 is not None:
+        payload["voice_sample_sha256"] = voice_sample_sha256
     canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode()).hexdigest()
-

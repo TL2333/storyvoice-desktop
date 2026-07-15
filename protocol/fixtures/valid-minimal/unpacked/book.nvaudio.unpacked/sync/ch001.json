@@ -1,0 +1,46 @@
+{
+  "audio": "audio/ch001.wav",
+  "chapter_id": "ch001",
+  "duration_ms": 1200,
+  "format": "novel-voice-timeline",
+  "format_version": "1.0",
+  "media_overlay": null,
+  "segments": [
+    {
+      "emotion": "neutral",
+      "end_ms": 400,
+      "paragraph_index": 1,
+      "segment_id": "ch001-p0001-s0001",
+      "segment_type": "narration",
+      "sentence_index": 1,
+      "source_href": "Text/chapter1.xhtml",
+      "speaker_id": "narrator",
+      "start_ms": 0,
+      "text": "第一章 星光"
+    },
+    {
+      "emotion": "neutral",
+      "end_ms": 800,
+      "paragraph_index": 2,
+      "segment_id": "ch001-p0002-s0001",
+      "segment_type": "narration",
+      "sentence_index": 1,
+      "source_href": "Text/chapter1.xhtml",
+      "speaker_id": "narrator",
+      "start_ms": 400,
+      "text": "星光落在窗前。"
+    },
+    {
+      "emotion": "neutral",
+      "end_ms": 1200,
+      "paragraph_index": 2,
+      "segment_id": "ch001-p0002-s0002",
+      "segment_type": "narration",
+      "sentence_index": 2,
+      "source_href": "Text/chapter1.xhtml",
+      "speaker_id": "narrator",
+      "start_ms": 800,
+      "text": "晚风轻轻吹过。"
+    }
+  ]
+}

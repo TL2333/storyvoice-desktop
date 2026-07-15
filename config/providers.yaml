@@ -10,7 +10,7 @@ providers:
     mock_rule_based:
       class: backend.providers.llm.mock.MockLLMProvider
   tts:
-    active: ${NVS_TTS_PROVIDER:-mock}
+    active: ${NVS_TTS_PROVIDER:-cosyvoice2}
     mock:
       class: backend.providers.tts.mock.MockTTSProvider
       label: "Mock sine-wave TTS (testing only)"
@@ -30,4 +30,3 @@ providers:
     active: unavailable
   voice_training:
     active: unavailable
-

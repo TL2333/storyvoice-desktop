@@ -20,6 +20,16 @@ FALLBACK_BOUNDARY = re.compile(r"(?<=[.!?])\s+")
 WHITESPACE = re.compile(r"\s+")
 
 
+def content_fingerprint(segment_texts: list[str]) -> str:
+    """Hash normalized ordered spine segments using the protocol 1.0 algorithm."""
+    canonical = "\n".join(
+        normalized
+        for text in segment_texts
+        if (normalized := WHITESPACE.sub(" ", text).strip())
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
 @dataclass(slots=True)
 class ParsedSegment:
     segment_id: str
@@ -148,7 +158,7 @@ class BuiltinEpubProvider(BaseProvider):
                     fingerprint_parts.extend(segment.text for segment in chapter.segments)
                 if not chapters:
                     raise ProviderError("EPUB spine 中没有可用正文", code="EMPTY_EPUB")
-                fingerprint = hashlib.sha256("\n".join(fingerprint_parts).encode()).hexdigest()
+                fingerprint = content_fingerprint(fingerprint_parts)
                 return ParsedBook(title, author or None, chapters, fingerprint)
         except zipfile.BadZipFile as exc:
             raise ProviderError("EPUB ZIP 容器损坏", code="INVALID_EPUB") from exc

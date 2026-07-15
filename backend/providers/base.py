@@ -2,16 +2,24 @@ from __future__ import annotations
 
 import abc
 import threading
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
 
 class ProviderError(RuntimeError):
-    def __init__(self, message: str, *, code: str = "PROVIDER_ERROR", retryable: bool = False):
+    def __init__(
+        self,
+        message: str,
+        *,
+        code: str = "PROVIDER_ERROR",
+        retryable: bool = False,
+        subtype: str | None = None,
+    ):
         super().__init__(message)
         self.code = code
         self.retryable = retryable
+        self.subtype = subtype
 
 
 @dataclass(slots=True)
@@ -22,6 +30,10 @@ class ProviderStatus:
     version: str
     device: str
     detail: str = ""
+    status: str | None = None
+    checks: dict[str, Any] = field(default_factory=dict)
+    errors: list[dict[str, Any]] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -67,13 +79,6 @@ class BaseProvider(abc.ABC):
             import gc
 
             gc.collect()
-            try:
-                import torch
-
-                if torch.cuda.is_available():
-                    torch.cuda.empty_cache()
-            except ImportError:
-                pass
         finally:
             self._cancel_event.clear()
 
@@ -95,4 +100,3 @@ class UnavailableProvider(BaseProvider):
 
     def infer(self, **kwargs: Any) -> Any:
         raise ProviderError(self.detail, code="PROVIDER_UNAVAILABLE")
-

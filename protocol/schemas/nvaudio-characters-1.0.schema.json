@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://storyvoice.local/protocol/nvaudio-characters-1.0.schema.json",
+  "title": "StoryVoice character list 1.0",
+  "type": "array",
+  "minItems": 1,
+  "items": {
+    "type": "object",
+    "required": ["character_id", "canonical_name"],
+    "properties": {
+      "character_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+      "canonical_name": { "type": "string", "minLength": 1, "maxLength": 300 },
+      "description": { "type": ["string", "null"] },
+      "voice_profile_id": { "type": ["string", "null"], "maxLength": 128 },
+      "aliases": { "type": "array", "items": { "type": "string" } }
+    },
+    "additionalProperties": true
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "algorithm": "storyvoice-spine-segments-sha256-v1",
+  "canonical_encoding": "UTF-8 without BOM; LF between non-empty normalized segments; no trailing LF",
+  "vectors": [
+    {
+      "canonical_text": "第一章 风起\n风从城外吹来。\n夜色很深。\n“你终于回来了。”\n第二章 灯火\n清晨到来！\n人们推开窗。",
+      "canonical_utf8_hex": "e7acace4b880e7aba020e9a38ee8b5b70ae9a38ee4bb8ee59f8ee5a496e590b9e69da5e380820ae5a49ce889b2e5be88e6b7b1e380820ae2809ce4bda0e7bb88e4ba8ee59b9ee69da5e4ba86e38082e2809d0ae7acace4ba8ce7aba020e781afe781ab0ae6b885e699a8e588b0e69da5efbc810ae4babae4bbace68ea8e5bc80e7aa97e38082",
+      "input_segments": [
+        "第一章 风起",
+        "风从城外吹来。",
+        "夜色很深。",
+        "“你终于回来了。”",
+        "第二章 灯火",
+        "清晨到来！",
+        "人们推开窗。"
+      ],
+      "name": "ordered-chinese-segments",
+      "sha256": "45da7470a68176d9ae8c1592e8ed8bc46ed6c53280a9969bf3a36b174df03f2e"
+    },
+    {
+      "canonical_text": "风 从 城外 吹来。\n灯亮了！",
+      "canonical_utf8_hex": "e9a38e20e4bb8e20e59f8ee5a49620e590b9e69da5e380820ae781afe4baaee4ba86efbc81",
+      "input_segments": [
+        "  风　从   城外\t吹来。  ",
+        "\n灯亮了！\r\n"
+      ],
+      "name": "unicode-whitespace-collapse",
+      "sha256": "336f22d5a04f3d57d73feb6b74df94c86add5bd113200fad57516e9ad88e92a4"
+    },
+    {
+      "canonical_text": "你好。",
+      "canonical_utf8_hex": "e4bda0e5a5bde38082",
+      "input_segments": [
+        "",
+        " \t\n",
+        "你好。"
+      ],
+      "name": "empty-segments-are-omitted",
+      "sha256": "81fddea03ec6aa29ed52fc9b346ca130613650a71fd8d3ffc93077bc27806bc1"
+    }
+  ]
+}

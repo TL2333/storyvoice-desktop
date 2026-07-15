@@ -100,7 +100,7 @@ class VoiceProfileCreate(BaseModel):
     source_type: Literal["authorized_audio", "licensed_model", "synthetic_mock"]
     authorization_confirmed: bool = False
     authorization_note: str | None = None
-    tts_provider: Literal["mock", "cosyvoice2"] = "mock"
+    tts_provider: Literal["mock", "cosyvoice2"] = "cosyvoice2"
     model_version: str = "1.0"
     reference_audio: str | None = None
     reference_transcript: str | None = None
@@ -108,20 +108,38 @@ class VoiceProfileCreate(BaseModel):
 
     @model_validator(mode="after")
     def validate_authorization(self) -> VoiceProfileCreate:
+        if self.tts_provider == "mock" and self.source_type != "synthetic_mock":
+            raise ValueError("Mock Provider 必须显式使用 synthetic_mock 声音来源")
+        if self.tts_provider == "cosyvoice2" and self.source_type == "synthetic_mock":
+            raise ValueError("CosyVoice2 不得使用 synthetic_mock 声音来源")
         if self.tts_provider == "cosyvoice2":
             if not self.authorization_confirmed:
                 raise ValueError("CosyVoice2 Voice Profile 必须确认声音授权")
-            if not self.reference_audio or not self.reference_transcript:
-                raise ValueError("CosyVoice2 Voice Profile 需要参考音频及准确文本")
+            has_audio = bool(self.reference_audio and self.reference_audio.strip())
+            has_transcript = bool(
+                self.reference_transcript and self.reference_transcript.strip()
+            )
+            if has_audio != has_transcript:
+                raise ValueError("内联导入 CosyVoice2 样本时必须同时提供参考音频及准确文本")
         return self
 
 
 class VoiceSampleResponse(ORMModel):
     id: str
+    voice_profile_id: str
     audio_path: str
     transcript: str
     emotion: str
     duration_ms: int | None
+    source_filename: str = ""
+    source_sha256: str = ""
+    processed_path: str = ""
+    reference_transcript: str = ""
+    language: str = "zh-CN"
+    sample_rate: int | None = None
+    authorization_confirmed: bool = False
+    authorization_note: str | None = None
+    qc_status: str = "PENDING"
 
 
 class VoiceProfileResponse(ORMModel):
@@ -149,7 +167,9 @@ class BookGenerateRequest(BaseModel):
 
 
 class ExportRequest(BaseModel):
-    package_type: Literal["nvaudio", "aibook"] = "nvaudio"
+    package_type: Literal["nvaudio", "aibook"] = "aibook"
+    output_path: str | None = Field(None, max_length=32_000)
+    overwrite: bool = False
 
 
 class JobResponse(ORMModel):

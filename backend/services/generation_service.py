@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import uuid
+import threading
 from pathlib import Path
 from typing import Callable
 
@@ -18,10 +20,12 @@ from backend.database.models import (
     VoiceProfile,
 )
 from backend.providers.audio.ffmpeg import FFmpegAudioProvider
-from backend.providers.base import AudioResult, ProviderError
+from backend.providers.base import AudioResult, BaseProvider, ProviderError
 from backend.providers.package.nvaudio import validate_timeline
+from backend.protocol.constants import FORMAT_VERSION, TIMELINE_FORMAT
 from backend.providers.registry import ProviderRegistry
 from backend.services.cache import generation_cache_key
+from backend.services.voice_service import VoiceService
 from backend.utils.files import write_json
 from backend.utils.paths import safe_join
 
@@ -35,6 +39,40 @@ class GenerationService:
         self.settings = settings or get_settings()
         self.providers = providers or ProviderRegistry(self.settings)
         self.audio = FFmpegAudioProvider(self.settings)
+        self._cancel_event = threading.Event()
+        self._provider_lock = threading.Lock()
+        self._active_provider: BaseProvider | None = None
+
+    def _ensure_provider_available(self, provider: BaseProvider) -> None:
+        if self._cancel_event.is_set():
+            raise ProviderError("生成任务已取消", code="GENERATION_CANCELLED")
+        health = provider.health_check()
+        if self._cancel_event.is_set():
+            raise ProviderError("生成任务已取消", code="GENERATION_CANCELLED")
+        if not health.available:
+            raise ProviderError(
+                health.detail or "生成 Provider 不可用",
+                code=health.status or "PROVIDER_UNAVAILABLE",
+            )
+
+    def _activate_provider(self, provider: BaseProvider) -> None:
+        with self._provider_lock:
+            self._active_provider = provider
+            cancelled = self._cancel_event.is_set()
+        if cancelled:
+            provider.cancel()
+
+    def _deactivate_provider(self, provider: BaseProvider) -> None:
+        with self._provider_lock:
+            if self._active_provider is provider:
+                self._active_provider = None
+
+    def cancel(self) -> None:
+        self._cancel_event.set()
+        with self._provider_lock:
+            provider = self._active_provider
+        if provider is not None:
+            provider.cancel()
 
     def generate_segment(
         self,
@@ -45,9 +83,31 @@ class GenerationService:
         force: bool = False,
     ) -> AudioClip:
         provider = self.providers.get(profile.tts_provider)
-        health = provider.health_check()
-        if not health.available:
-            raise ProviderError(health.detail, code="PROVIDER_UNAVAILABLE")
+        self._activate_provider(provider)
+        try:
+            self._ensure_provider_available(provider)
+            return self._generate_segment(
+                db,
+                segment,
+                profile,
+                provider=provider,
+                force=force,
+            )
+        finally:
+            try:
+                provider.unload()
+            finally:
+                self._deactivate_provider(provider)
+
+    def _generate_segment(
+        self,
+        db: Session,
+        segment: Segment,
+        profile: VoiceProfile,
+        *,
+        provider: BaseProvider,
+        force: bool = False,
+    ) -> AudioClip:
         pronunciation_entries = list(
             db.scalars(
                 select(PronunciationEntry).where(
@@ -62,7 +122,29 @@ class GenerationService:
         for entry in pronunciation_entries:
             text = text.replace(entry.source, entry.replacement)
             pronunciation_version = max(pronunciation_version, entry.version)
-        model_name = "CosyVoice2-0.5B" if profile.tts_provider == "cosyvoice2" else "deterministic-sine"
+        model_name = (
+            "CosyVoice2-0.5B"
+            if profile.tts_provider == "cosyvoice2"
+            else "deterministic-sine"
+        )
+        reference = profile.samples[0] if profile.samples else None
+        voice_sample_sha256: str | None = None
+        if profile.tts_provider == "cosyvoice2":
+            try:
+                reference = VoiceService.select_eligible_sample(profile)
+            except ValueError as exc:
+                raise ProviderError(str(exc), code="REFERENCE_AUDIO_INVALID") from exc
+            voice_sample_sha256 = reference.source_sha256
+        reference_audio = None
+        reference_transcript = None
+        reference_authorized = profile.authorization_confirmed
+        if reference:
+            reference_audio = reference.processed_path or reference.audio_path
+            reference_transcript = reference.reference_transcript or reference.transcript
+            if profile.tts_provider == "cosyvoice2":
+                reference_authorized = (
+                    profile.authorization_confirmed and reference.authorization_confirmed
+                )
         cache_key = generation_cache_key(
             text=text,
             voice_profile_id=profile.id,
@@ -72,6 +154,7 @@ class GenerationService:
             pronunciation_version=pronunciation_version,
             model_name=model_name,
             model_version=profile.model_version,
+            voice_sample_sha256=voice_sample_sha256,
         )
         cached = db.scalar(
             select(AudioClip)
@@ -84,20 +167,38 @@ class GenerationService:
         chapter = db.get(Chapter, segment.chapter_db_id)
         if not chapter:
             raise ValueError("章节不存在")
-        output = book_root / "generated_audio" / chapter.chapter_id / f"{segment.segment_id}.wav"
-        reference = profile.samples[0] if profile.samples else None
-        result: AudioResult = provider.infer(
-            text=text,
-            voice_profile_id=profile.id,
-            emotion=segment.emotion,
-            emotion_intensity=segment.emotion_intensity,
-            speed=segment.speed,
-            language=profile.language,
-            output_path=output,
-            reference_audio=reference.audio_path if reference else None,
-            reference_transcript=reference.transcript if reference else None,
-            authorization_confirmed=profile.authorization_confirmed,
-        )
+        # The cache identity is also the physical artifact identity. A unique
+        # temporary path prevents a failed force-regeneration from truncating a
+        # previously valid WAV before the replacement can be published.
+        output = book_root / "generated_audio" / chapter.chapter_id / f"{cache_key}.wav"
+        temporary = output.with_name(f".{cache_key}.{uuid.uuid4().hex}.tmp.wav")
+        try:
+            result: AudioResult = provider.infer(
+                text=text,
+                voice_profile_id=profile.id,
+                emotion=segment.emotion,
+                emotion_intensity=segment.emotion_intensity,
+                speed=segment.speed,
+                language=profile.language,
+                output_path=temporary,
+                reference_audio=reference_audio,
+                reference_transcript=reference_transcript,
+                authorization_confirmed=reference_authorized,
+            )
+            if Path(result.output_path).resolve() != temporary.resolve():
+                raise ProviderError(
+                    "Provider 返回了非请求路径的音频文件",
+                    code="INVALID_PROVIDER_OUTPUT",
+                )
+            if not temporary.is_file() or temporary.stat().st_size == 0:
+                raise ProviderError(
+                    "Provider 未生成有效音频文件",
+                    code="INVALID_PROVIDER_OUTPUT",
+                )
+            temporary.replace(output)
+        finally:
+            temporary.unlink(missing_ok=True)
+        result.output_path = output
         clip = AudioClip(
             segment_db_id=segment.id,
             voice_profile_id=profile.id,
@@ -121,6 +222,34 @@ class GenerationService:
         force: bool = False,
         progress: Callable[[float], None] | None = None,
     ) -> dict[str, object]:
+        provider = self.providers.get(profile.tts_provider)
+        self._activate_provider(provider)
+        try:
+            self._ensure_provider_available(provider)
+            return self._generate_chapter(
+                db,
+                chapter,
+                profile,
+                provider=provider,
+                force=force,
+                progress=progress,
+            )
+        finally:
+            try:
+                provider.unload()
+            finally:
+                self._deactivate_provider(provider)
+
+    def _generate_chapter(
+        self,
+        db: Session,
+        chapter: Chapter,
+        profile: VoiceProfile,
+        *,
+        provider: BaseProvider,
+        force: bool = False,
+        progress: Callable[[float], None] | None = None,
+    ) -> dict[str, object]:
         segments = list(
             db.scalars(
                 select(Segment)
@@ -133,7 +262,13 @@ class GenerationService:
         clips: list[tuple[Path, int, int]] = []
         audio_clips: list[AudioClip] = []
         for index, segment in enumerate(segments):
-            clip = self.generate_segment(db, segment, profile, force=force)
+            clip = self._generate_segment(
+                db,
+                segment,
+                profile,
+                provider=provider,
+                force=force,
+            )
             audio_clips.append(clip)
             clips.append((Path(clip.path), segment.pause_before_ms, segment.pause_after_ms))
             if progress:
@@ -145,6 +280,8 @@ class GenerationService:
         self.audio.encode_m4a(raw_wav, m4a, duration_ms)
         actual_duration = self.audio.duration_ms(m4a)
         timeline = {
+            "format": TIMELINE_FORMAT,
+            "format_version": FORMAT_VERSION,
             "chapter_id": chapter.chapter_id,
             "audio": f"audio/{chapter.chapter_id}.m4a",
             "duration_ms": actual_duration,
@@ -154,8 +291,13 @@ class GenerationService:
                     "segment_id": segment.segment_id,
                     "start_ms": start,
                     "end_ms": min(end, actual_duration),
+                    "text": segment.text,
+                    "segment_type": segment.segment_type,
                     "speaker_id": segment.speaker_id or "narrator",
                     "emotion": segment.emotion,
+                    "source_href": segment.source_href,
+                    "paragraph_index": segment.paragraph_index,
+                    "sentence_index": segment.sentence_index,
                 }
                 for segment, (start, end) in zip(segments, ranges, strict=True)
             ],
@@ -223,20 +365,36 @@ class GenerationService:
             raise ProviderError(
                 f"仍有 {review_count} 个低置信度句子待人工复核", code="MANUAL_REVIEW_REQUIRED"
             )
-        book.status = BookState.TTS_GENERATION.value
-        chapters = list(
-            db.scalars(select(Chapter).where(Chapter.book_id == book_id).order_by(Chapter.sequence))
-        )
-        results: list[dict[str, object]] = []
-        for index, chapter in enumerate(chapters):
-            chapter_progress = None
-            if progress:
-                chapter_progress = lambda value, current=index: progress(
-                    (current + value) / len(chapters)
+        provider = self.providers.get(profile.tts_provider)
+        self._activate_provider(provider)
+        try:
+            self._ensure_provider_available(provider)
+            book.status = BookState.TTS_GENERATION.value
+            chapters = list(
+                db.scalars(
+                    select(Chapter).where(Chapter.book_id == book_id).order_by(Chapter.sequence)
                 )
-            result = self.generate_chapter(
-                db, chapter, profile, force=force, progress=chapter_progress
             )
-            results.append(result)
-        book.status = BookState.QUALITY_CHECK.value
-        return {"book_id": book_id, "chapters": results}
+            results: list[dict[str, object]] = []
+            for index, chapter in enumerate(chapters):
+                chapter_progress = None
+                if progress:
+                    chapter_progress = lambda value, current=index: progress(
+                        (current + value) / len(chapters)
+                    )
+                result = self._generate_chapter(
+                    db,
+                    chapter,
+                    profile,
+                    provider=provider,
+                    force=force,
+                    progress=chapter_progress,
+                )
+                results.append(result)
+            book.status = BookState.QUALITY_CHECK.value
+            return {"book_id": book_id, "chapters": results}
+        finally:
+            try:
+                provider.unload()
+            finally:
+                self._deactivate_provider(provider)

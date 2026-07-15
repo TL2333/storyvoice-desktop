@@ -1,2 +1,1 @@
-"""Novel Voice Studio backend."""
-
+"""StoryVoice Desktop local backend."""

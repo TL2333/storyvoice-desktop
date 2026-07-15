@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
+import sys
 import zipfile
 from pathlib import Path
 
@@ -10,6 +13,7 @@ from sqlalchemy.orm import Session, selectinload
 from backend.config import Settings
 from backend.database.models import Chapter, Segment, VoiceProfile
 from backend.providers.registry import ProviderRegistry
+from backend.protocol.validation import validate_aibook
 from backend.schemas.api import VoiceProfileCreate
 from backend.services.book_service import BookService
 from backend.services.generation_service import GenerationService
@@ -80,7 +84,7 @@ def test_full_mock_mvp_flow(
 
 
 def test_aibook_contains_epub_and_nvaudio(
-    db: Session, settings: Settings, narration_epub: Path
+    db: Session, settings: Settings, narration_epub: Path, tmp_path: Path
 ) -> None:
     book = BookService(settings).import_epub(db, narration_epub, "book.epub")
     profile = VoiceService(settings).create_profile(
@@ -97,6 +101,69 @@ def test_aibook_contains_epub_and_nvaudio(
         generator.generate_chapter(db, chapter, profile)  # type: ignore[arg-type]
     db.commit()
     result = PackageService(settings).export(db, book.id, "aibook")
-    with zipfile.ZipFile(str(result["path"])) as archive:
+    package = Path(str(result["path"]))
+    with zipfile.ZipFile(package) as archive:
         assert set(archive.namelist()) == {"manifest.json", "book.epub", "book.nvaudio"}
+        outer_manifest = json.loads(archive.read("manifest.json"))
+        assert outer_manifest["source_epub_sha256"] == book.source_epub_sha256
+        assert outer_manifest["content_fingerprint"] == book.content_fingerprint
+        assert outer_manifest["segment_count"] > 0
 
+    report = validate_aibook(package)
+    assert report.valid, report.errors
+    assert report.audio_count == 2
+    assert report.segment_count > 0
+
+    detached = tmp_path / "detached" / "copied.aibook"
+    detached.parent.mkdir()
+    shutil.copyfile(package, detached)
+    detached_report = validate_aibook(detached)
+    assert detached_report.valid, detached_report.errors
+    assert detached_report.package_sha256 == report.package_sha256
+
+    proc = subprocess.run(
+        [sys.executable, "-m", "backend.cli.validate_aibook", str(detached)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert json.loads(proc.stdout)["valid"] is True
+
+
+def test_export_requires_explicit_overwrite(
+    db: Session, settings: Settings, narration_epub: Path, tmp_path: Path
+) -> None:
+    book = BookService(settings).import_epub(db, narration_epub, "book.epub")
+    profile = VoiceService(settings).create_profile(
+        db, VoiceProfileCreate(source_type="synthetic_mock", tts_provider="mock")
+    )
+    db.commit()
+    profile = db.scalar(
+        select(VoiceProfile)
+        .options(selectinload(VoiceProfile.samples))
+        .where(VoiceProfile.id == profile.id)
+    )
+    generator = GenerationService(settings, ProviderRegistry(settings))
+    for chapter in db.scalars(select(Chapter).where(Chapter.book_id == book.id)):
+        generator.generate_chapter(db, chapter, profile)  # type: ignore[arg-type]
+    db.commit()
+
+    destination = tmp_path / "chosen" / "Story.aibook"
+    service = PackageService(settings)
+    first = service.export(db, book.id, "aibook", output_path=str(destination))
+    assert Path(str(first["path"])) == destination
+    original_hash = str(first["sha256"])
+    try:
+        service.export(db, book.id, "aibook", output_path=str(destination))
+    except FileExistsError:
+        pass
+    else:
+        raise AssertionError("existing export must require explicit overwrite")
+    replaced = service.export(
+        db, book.id, "aibook", output_path=str(destination), overwrite=True
+    )
+    assert replaced["sha256"] != ""
+    assert validate_aibook(destination).valid
+    assert original_hash != ""
+    assert not list(destination.parent.glob("*.tmp"))

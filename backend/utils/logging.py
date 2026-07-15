@@ -9,7 +9,7 @@ def configure_logging(workspace_root: Path) -> Path:
     log_dir = workspace_root / "app" / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
     log_path = log_dir / "backend.log"
-    root = logging.getLogger("novel_voice_studio")
+    root = logging.getLogger("storyvoice")
     if root.handlers:
         return log_path
     root.setLevel(logging.INFO)
@@ -25,4 +25,3 @@ def configure_logging(workspace_root: Path) -> Path:
     root.addHandler(stream)
     root.addHandler(file_handler)
     return log_path
-

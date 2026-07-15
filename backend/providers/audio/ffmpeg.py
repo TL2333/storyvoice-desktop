@@ -80,6 +80,8 @@ class FFmpegAudioProvider(BaseProvider):
             filters,
             "-ar",
             "48000",
+            "-ac",
+            "1",
             "-c:a",
             "aac",
             "-b:a",

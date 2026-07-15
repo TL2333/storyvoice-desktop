@@ -5,9 +5,10 @@
   "windows": ["main"],
   "permissions": [
     "core:default",
+    "dialog:allow-save",
     {
       "identifier": "shell:allow-spawn",
-      "allow": [{ "name": "binaries/novel-voice-backend", "sidecar": true }]
+      "allow": [{ "name": "binaries/storyvoice-backend", "sidecar": true }]
     }
   ]
 }

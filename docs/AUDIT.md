@@ -2,7 +2,7 @@
 
 ## 范围与结论
 
-审计了 `/home/litianze2001/code` 下的顶层项目（排除 `.git`、`node_modules`、虚拟环境和构建产物）并搜索 FastAPI、Tauri、SQLite、EPUB、CosyVoice2、FFmpeg、Provider、Worker 与 ModelManager。当前工作区不存在 Novel Voice Studio 或同名代码，因此在独立的 `novel-voice-studio/` 初始化，不复用或修改无关仓库。
+审计了当前独立 StoryVoice 工作区（排除 `.git`、`node_modules`、虚拟环境和构建产物），并搜索 FastAPI、Tauri、SQLite、EPUB、CosyVoice2、FFmpeg、Provider、Worker 与 ModelManager；没有复用或修改无关仓库。
 
 ## 已完成/部分完成/缺失（编码前）
 
@@ -31,4 +31,3 @@
 - **许可证**：本地 CosyVoice 源码许可证为 Apache-2.0；模型卡和每个用户导入素材仍需分别核对。软件只接受已授权声音，授权责任和确认信息进入 Voice Profile。
 - **工具链**：Windows 打包前需安装 Rust MSVC、WebView2、Visual Studio C++ Build Tools 与 Tauri CLI。
 - **格式**：EPUB 是 ZIP 容器，需防 Zip Slip/Zip Bomb/XXE；不使用页码定位。
-
